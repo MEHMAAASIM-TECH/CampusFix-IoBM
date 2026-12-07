@@ -9,7 +9,7 @@ import os
 # --- PAGE CONFIGURATION ---
 st.set_page_config(
     page_title="CampusFix | IoBM Smart Maintenance Portal",
-    page_icon="appicon.png",
+    page_icon="app_icon.png",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -17,6 +17,7 @@ st.set_page_config(
 # --- CUSTOM IOBM CRIMSON RED & GOLD THEME CSS WITH CAMPUS BACKGROUND ---
 st.markdown("""
 <style>
+    /* Subtle Full-Page Campus Watermark Background */
     .stApp {
         background: linear-gradient(rgba(248, 249, 250, 0.92), rgba(248, 249, 250, 0.94)),
                     url("https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=1600&q=80");
@@ -24,6 +25,8 @@ st.markdown("""
         background-position: center;
         background-attachment: fixed;
     }
+
+    /* Hero Banner with Blended Campus Photo & IoBM Crimson-Gold Gradient */
     .iobm-banner {
         background: linear-gradient(135deg, rgba(139, 0, 0, 0.88) 0%, rgba(200, 16, 46, 0.84) 65%, rgba(212, 175, 55, 0.88) 100%),
                     url("https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=1600&q=80");
@@ -60,6 +63,8 @@ st.markdown("""
         text-align: right;
         backdrop-filter: blur(4px);
     }
+
+    /* KPI Metric Cards */
     .kpi-card {
         background: rgba(255, 255, 255, 0.96);
         border-left: 6px solid #B20000;
@@ -83,6 +88,8 @@ st.markdown("""
         font-weight: 800;
         margin-top: 4px;
     }
+
+    /* Sidebar Styling */
     [data-testid="stSidebar"] {
         background: linear-gradient(180deg, #6E0000 0%, #990000 100%);
     }
@@ -99,6 +106,8 @@ st.markdown("""
         border: 3px solid #D4AF37;
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
     }
+
+    /* Buttons */
     .stButton > button {
         background-color: #A60000 !important;
         color: #FFFFFF !important;
@@ -111,6 +120,8 @@ st.markdown("""
     .stButton > button:hover {
         background-color: #7A0000 !important;
     }
+
+    /* Section Headers */
     .section-header {
         color: #8B0000;
         font-size: 1.3rem;
