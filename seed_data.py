@@ -1,13 +1,17 @@
 from pymongo import MongoClient
+import os
 
-# Your live MongoDB connection string
-MONGO_URI = "mongodb+srv://mehmaasim_db_user:TBWbAqaFRGnwwnau@cluster0.qeydfso.mongodb.net/?retryWrites=true&w=majority"
+# Reads from environment variable if set; placeholder keeps credentials safe on public GitHub
+MONGO_URI = os.getenv(
+    "MONGO_URI",
+    "mongodb+srv://<db_username>:<db_password>@cluster0.qeydfso.mongodb.net/?retryWrites=true&w=majority"
+)
 
-client = MongoClient(MONGO_URI)
+client = MongoClient(MONGO_URI, tls=True, tlsAllowInvalidCertificates=True)
 db = client["campusfix_db"]
 tickets_col = db["tickets"]
 
-# Expanded professional mock dataset
+# Comprehensive 12-ticket mock dataset for IoBM CampusFix Portal
 sample_tickets = [
     {
         "ticket_id": "TICK-2026-101",
@@ -180,8 +184,10 @@ sample_tickets = [
     }
 ]
 
-# Upsert records to prevent duplicates and populate database smoothly
-for doc in sample_tickets:
-    tickets_col.update_one({"ticket_id": doc["ticket_id"]}, {"$set": doc}, upsert=True)
-
-print("🚀 Successfully seeded 12 professional mock records into MongoDB Atlas!")
+if __name__ == "__main__":
+    if "<db_username>" in MONGO_URI:
+        print("⚠️ Set your MONGO_URI environment variable before running seed_data.py.")
+    else:
+        for doc in sample_tickets:
+            tickets_col.update_one({"ticket_id": doc["ticket_id"]}, {"$set": doc}, upsert=True)
+        print("🚀 Successfully seeded 12 professional mock records into MongoDB Atlas!")
