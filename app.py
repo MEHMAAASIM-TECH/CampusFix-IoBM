@@ -4,6 +4,7 @@ import pandas as pd
 import plotly.express as px
 from datetime import datetime, timezone
 import random
+import os
 
 # --- PAGE CONFIGURATION ---
 st.set_page_config(
@@ -123,8 +124,11 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# --- MONGODB CONNECTION ---
-MONGO_URI = "mongodb+srv://mehmaasim_db_user:TBWbAqaFRGnwwnau@cluster0.qeydfso.mongodb.net/?retryWrites=true&w=majority"
+# --- MONGODB CONNECTION (SECURE VIA STREAMLIT SECRETS) ---
+try:
+    MONGO_URI = st.secrets["MONGO_URI"]
+except Exception:
+    MONGO_URI = os.getenv("MONGO_URI", "")
 
 @st.cache_resource
 def init_connection():
@@ -133,13 +137,17 @@ def init_connection():
         tls=True,
         tlsAllowInvalidCertificates=True
     )
-    
+
 try:
+    if not MONGO_URI:
+        st.error("⚠️ MONGO_URI not found! Please configure it in Streamlit App Settings → Secrets.")
+        st.stop()
     client = init_connection()
     db = client["campusfix_db"]
     tickets_col = db["tickets"]
 except Exception as e:
     st.error(f"Database Connection Error: {e}")
+    st.stop()
 
 # --- SIDEBAR WITH IOBM BRANDING ---
 with st.sidebar:
@@ -187,7 +195,6 @@ st.markdown("""
 # 1. LIVE ANALYTICS DASHBOARD
 # =========================================================
 if menu == "📊 Live Analytics Dashboard":
-    # Campus Banner Image Strip
     st.image(
         "https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=1400&q=80",
         use_container_width=True,
@@ -200,172 +207,4 @@ if menu == "📊 Live Analytics Dashboard":
     total_tickets = tickets_col.count_documents({})
     open_tickets = tickets_col.count_documents({"status": "Open"})
     in_progress = tickets_col.count_documents({"status": "In-Progress"})
-    resolved_tickets = tickets_col.count_documents({"status": {"$in": ["Resolved", "Closed"]}})
-
-    col1, col2, col3, col4 = st.columns(4)
-    with col1:
-        st.markdown(f"""
-        <div class="kpi-card" style="border-left-color: #8B0000;">
-            <div class="kpi-title">Total Tickets</div>
-            <div class="kpi-value">{total_tickets}</div>
-        </div>
-        """, unsafe_allow_html=True)
-    with col2:
-        st.markdown(f"""
-        <div class="kpi-card" style="border-left-color: #DC3545;">
-            <div class="kpi-title">🔴 Open Issues</div>
-            <div class="kpi-value">{open_tickets}</div>
-        </div>
-        """, unsafe_allow_html=True)
-    with col3:
-        st.markdown(f"""
-        <div class="kpi-card" style="border-left-color: #FFC107;">
-            <div class="kpi-title">🟡 In-Progress</div>
-            <div class="kpi-value">{in_progress}</div>
-        </div>
-        """, unsafe_allow_html=True)
-    with col4:
-        st.markdown(f"""
-        <div class="kpi-card" style="border-left-color: #198754;">
-            <div class="kpi-title">🟢 Resolved / Closed</div>
-            <div class="kpi-value">{resolved_tickets}</div>
-        </div>
-        """, unsafe_allow_html=True)
-
-    st.markdown("<br>", unsafe_allow_html=True)
-
-    # Aggregation Charts
-    c1, c2 = st.columns(2)
-
-    with c1:
-        st.markdown('<div class="section-header">📊 Tickets by Category ($group)</div>', unsafe_allow_html=True)
-        cat_pipeline = [{"$group": {"_id": "$category", "count": {"$sum": 1}}}, {"$sort": {"count": -1}}]
-        cat_data = list(tickets_col.aggregate(cat_pipeline))
-        if cat_data:
-            df_cat = pd.DataFrame(cat_data).rename(columns={"_id": "Category", "count": "Tickets"})
-            fig_cat = px.bar(
-                df_cat, x="Category", y="Tickets",
-                color="Tickets",
-                color_continuous_scale=["#F5B7B1", "#C8102E", "#7A0000"],
-                text_auto=True
-            )
-            fig_cat.update_layout(plot_bgcolor="white", paper_bgcolor="white", showlegend=False, height=360)
-            st.plotly_chart(fig_cat, use_container_width=True)
-
-    with c2:
-        st.markdown('<div class="section-header">🚨 Tickets by Priority ($group)</div>', unsafe_allow_html=True)
-        prio_pipeline = [{"$group": {"_id": "$priority", "count": {"$sum": 1}}}]
-        prio_data = list(tickets_col.aggregate(prio_pipeline))
-        if prio_data:
-            df_prio = pd.DataFrame(prio_data).rename(columns={"_id": "Priority", "count": "Tickets"})
-            fig_prio = px.pie(
-                df_prio, names="Priority", values="Tickets",
-                hole=0.48,
-                color="Priority",
-                color_discrete_map={
-                    "Critical": "#7A0000",
-                    "High": "#C8102E",
-                    "Medium": "#E67E22",
-                    "Low": "#D4AF37"
-                }
-            )
-            fig_prio.update_layout(paper_bgcolor="white", height=360)
-            st.plotly_chart(fig_prio, use_container_width=True)
-
-    # Recent Activity Feed
-    st.markdown('<div class="section-header">🕒 Live Campus Ticket Feed</div>', unsafe_allow_html=True)
-    recent_docs = list(tickets_col.find({}, {"_id": 0, "ticket_id": 1, "category": 1, "priority": 1, "location": 1, "status": 1, "description": 1}).sort("created_at", -1).limit(8))
-    if recent_docs:
-        st.dataframe(pd.DataFrame(recent_docs), use_container_width=True, hide_index=True)
-
-# =========================================================
-# 2. RAISE NEW TICKET
-# =========================================================
-elif menu == "➕ Raise New Ticket":
-    st.markdown('<div class="section-header">📝 Submit a Campus Maintenance Request</div>', unsafe_allow_html=True)
-    
-    with st.form("new_ticket_form", clear_on_submit=True):
-        col1, col2 = st.columns(2)
-        with col1:
-            reporter_name = st.text_input("Your Name", placeholder="e.g., Mehma Aasim")
-            reporter_role = st.selectbox("Role", ["Student", "Faculty", "Staff", "Administration"])
-            category = st.selectbox("Maintenance Category", ["Electrical", "Plumbing", "IT Equipment", "HVAC / AC", "Network", "Furniture", "Security / CCTV"])
-        with col2:
-            location = st.text_input("Campus Building / Room", placeholder="e.g., CBM Building, Lab 4")
-            priority = st.selectbox("Urgency Priority", ["Low", "Medium", "High", "Critical"])
-            tech_name = st.selectbox("Assign Technician", ["Ali Khan", "Kamran Ahmed", "Bilal Khan", "Tariq Malik"])
-        
-        description = st.text_area("Issue Description", placeholder="Describe the issue clearly so our maintenance team can respond quickly...")
-        submitted = st.form_submit_button("🚀 Submit Maintenance Ticket")
-
-        if submitted:
-            if reporter_name and location and description:
-                now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-                new_id = f"TICK-2026-{random.randint(200, 999)}"
-                new_doc = {
-                    "ticket_id": new_id,
-                    "category": category,
-                    "priority": priority,
-                    "description": description,
-                    "location": location,
-                    "status": "Open",
-                    "created_by": {"name": reporter_name, "role": reporter_role},
-                    "assigned_technician": {"name": tech_name},
-                    "status_history": [{"status": "Open", "updated_at": now_iso}],
-                    "created_at": now_iso
-                }
-                tickets_col.insert_one(new_doc)
-                st.success(f"✅ Ticket **{new_id}** has been logged into MongoDB Atlas!")
-                st.balloons()
-            else:
-                st.warning("⚠️ Please fill in your name, location, and description.")
-
-# =========================================================
-# 3. MANAGE & UPDATE TICKETS
-# =========================================================
-elif menu == "📋 Manage & Update Tickets":
-    st.markdown('<div class="section-header">🛠️ Technician & Admin Ticket Management</div>', unsafe_allow_html=True)
-
-    f1, f2 = st.columns(2)
-    with f1:
-        status_filter = st.selectbox("Filter by Status", ["All", "Open", "In-Progress", "Resolved", "Closed"])
-    with f2:
-        cat_filter = st.selectbox("Filter by Category", ["All", "Electrical", "Plumbing", "IT Equipment", "HVAC / AC", "Network", "Furniture", "Security / CCTV"])
-
-    query = {}
-    if status_filter != "All":
-        query["status"] = status_filter
-    if cat_filter != "All":
-        query["category"] = cat_filter
-
-    tickets = list(tickets_col.find(query).sort("created_at", -1))
-
-    if not tickets:
-        st.info("No tickets match the selected filters.")
-    else:
-        for t in tickets:
-            with st.expander(f"🎫 {t['ticket_id']} | {t['category']} — {t['location']} ({t['status']})"):
-                c1, c2, c3 = st.columns([2, 1, 1])
-                with c1:
-                    st.write(f"**Description:** {t['description']}")
-                    st.caption(f"Reported by: {t.get('created_by', {}).get('name', 'N/A')} ({t.get('created_by', {}).get('role', '')}) | Technician: {t.get('assigned_technician', {}).get('name', 'Unassigned')}")
-                with c2:
-                    new_status = st.selectbox(
-                        "Update Status",
-                        ["Open", "In-Progress", "Resolved", "Closed"],
-                        index=["Open", "In-Progress", "Resolved", "Closed"].index(t["status"]),
-                        key=f"status_{t['ticket_id']}"
-                    )
-                with c3:
-                    st.markdown("<br>", unsafe_allow_html=True)
-                    if st.button("Save Update", key=f"btn_{t['ticket_id']}"):
-                        now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-                        tickets_col.update_one(
-                            {"ticket_id": t["ticket_id"]},
-                            {
-                                "$set": {"status": new_status},
-                                "$push": {"status_history": {"status": new_status, "updated_at": now_iso}}
-                            }
-                        )
-                        st.success(f"Updated {t['ticket_id']} to {new_status}!")
-                        st.rerun()
+    resolved_tickets = tickets_col.count
