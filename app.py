@@ -169,7 +169,7 @@ def init_connection():
         MONGO_URI,
         tls=True,
         tlsAllowInvalidCertificates=True,
-        serverSelectionTimeoutMS=8000
+        serverSelectionTimeoutMS=10000
     )
 
 try:
