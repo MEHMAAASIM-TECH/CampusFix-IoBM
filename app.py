@@ -170,15 +170,12 @@ if "user" not in st.session_state:
     st.session_state.user = None
 
 # --- MONGODB ATLAS CONNECTION ---
-@st.cache_resource(show_spinner="Connecting to MongoDB Atlas...")
-def init_connection(uri: str):
-    if not uri:
-        raise ValueError("MONGO_URI is empty.")
+@st.cache_resource
+def init_connection():
     return MongoClient(
-        uri,
-        serverSelectionTimeoutMS=10000,
-        connectTimeoutMS=10000,
-        socketTimeoutMS=15000
+        MONGO_URI,
+        tls=True,
+        serverSelectionTimeoutMS=15000
     )
 
 if not MONGO_URI:
@@ -186,7 +183,7 @@ if not MONGO_URI:
     st.stop()
 
 try:
-    client = init_connection(MONGO_URI)
+    client = init_connection()
     db = client["campusfix_db"]
     tickets_col = db["tickets"]
     users_col = db["users"]
