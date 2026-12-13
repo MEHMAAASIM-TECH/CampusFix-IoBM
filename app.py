@@ -17,7 +17,6 @@ st.set_page_config(
 # --- CUSTOM IOBM CRIMSON RED & GOLD THEME CSS WITH CAMPUS BACKGROUND ---
 st.markdown("""
 <style>
-    /* Subtle Full-Page Campus Watermark Background */
     .stApp {
         background: linear-gradient(rgba(248, 249, 250, 0.92), rgba(248, 249, 250, 0.94)),
                     url("https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=1600&q=80");
@@ -25,8 +24,6 @@ st.markdown("""
         background-position: center;
         background-attachment: fixed;
     }
-
-    /* Hero Banner with Blended Campus Photo & IoBM Crimson-Gold Gradient */
     .iobm-banner {
         background: linear-gradient(135deg, rgba(139, 0, 0, 0.88) 0%, rgba(200, 16, 46, 0.84) 65%, rgba(212, 175, 55, 0.88) 100%),
                     url("https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=1600&q=80");
@@ -63,8 +60,6 @@ st.markdown("""
         text-align: right;
         backdrop-filter: blur(4px);
     }
-
-    /* KPI Metric Cards */
     .kpi-card {
         background: rgba(255, 255, 255, 0.96);
         border-left: 6px solid #B20000;
@@ -88,8 +83,6 @@ st.markdown("""
         font-weight: 800;
         margin-top: 4px;
     }
-
-    /* Sidebar Styling */
     [data-testid="stSidebar"] {
         background: linear-gradient(180deg, #6E0000 0%, #990000 100%);
     }
@@ -99,6 +92,10 @@ st.markdown("""
     [data-testid="stSidebar"] h3 {
         color: #FFFFFF !important;
     }
+    [data-testid="stSidebar"] input {
+        color: #1E1E1E !important;
+        background-color: #FFFFFF !important;
+    }
     [data-testid="stSidebar"] img {
         border-radius: 50%;
         background: #FFFFFF;
@@ -106,8 +103,6 @@ st.markdown("""
         border: 3px solid #D4AF37;
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
     }
-
-    /* Buttons */
     .stButton > button {
         background-color: #A60000 !important;
         color: #FFFFFF !important;
@@ -120,8 +115,6 @@ st.markdown("""
     .stButton > button:hover {
         background-color: #7A0000 !important;
     }
-
-    /* Section Headers */
     .section-header {
         color: #8B0000;
         font-size: 1.3rem;
@@ -134,11 +127,20 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# --- MONGODB CONNECTION ---
+# --- SECRETS & CONFIGURATION ---
 try:
     MONGO_URI = st.secrets["MONGO_URI"]
 except Exception:
     MONGO_URI = os.getenv("MONGO_URI", "")
+
+try:
+    ADMIN_PASSWORD = st.secrets["ADMIN_PASSWORD"]
+except Exception:
+    ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "iobm2026")
+
+# --- SESSION STATE FOR ACCESS CONTROL ---
+if "is_admin" not in st.session_state:
+    st.session_state.is_admin = False
 
 @st.cache_resource
 def init_connection():
@@ -172,10 +174,33 @@ with st.sidebar:
         </div>
     """, unsafe_allow_html=True)
     st.markdown("---")
-    menu = st.radio(
-        "PORTAL NAVIGATION",
-        ["📊 Live Analytics Dashboard", "➕ Raise New Ticket", "📋 Manage & Update Tickets"]
-    )
+
+    # Role-Based Navigation Options
+    if st.session_state.is_admin:
+        nav_options = ["📊 Live Analytics Dashboard", "➕ Raise New Ticket", "📋 Manage & Update Tickets"]
+    else:
+        nav_options = ["📊 Live Analytics Dashboard", "➕ Raise New Ticket"]
+
+    menu = st.radio("PORTAL NAVIGATION", nav_options)
+    st.markdown("---")
+
+    # Admin / Technician Login Box
+    st.markdown("### 🔐 Staff & Admin Access")
+    if not st.session_state.is_admin:
+        st.caption("Students & Faculty can view analytics and raise tickets. Admin login is required to update or close tickets.")
+        pwd_input = st.text_input("Admin / Technician PIN", type="password", placeholder="Enter PIN")
+        if st.button("🔓 Unlock Admin Panel"):
+            if pwd_input == ADMIN_PASSWORD:
+                st.session_state.is_admin = True
+                st.rerun()
+            else:
+                st.error("Invalid PIN")
+    else:
+        st.success("✅ Logged in as Admin / Technician")
+        if st.button("🔒 Logout Admin"):
+            st.session_state.is_admin = False
+            st.rerun()
+
     st.markdown("---")
     st.markdown("""
         <div style="background: rgba(0,0,0,0.22); padding: 12px; border-radius: 10px; font-size: 0.82rem; color: white;">
@@ -188,7 +213,8 @@ with st.sidebar:
     """, unsafe_allow_html=True)
 
 # --- HERO BANNER ---
-st.markdown("""
+access_badge = "🛡️ Admin Mode Active" if st.session_state.is_admin else "👤 Campus User Mode"
+st.markdown(f"""
 <div class="iobm-banner">
     <div>
         <h1>🏛️ IoBM CampusFix Portal</h1>
@@ -196,7 +222,7 @@ st.markdown("""
     </div>
     <div class="iobm-badge">
         🟢 MongoDB Atlas Live<br>
-        <span style="font-size:0.78rem; font-weight:400;">Korangi Creek Campus</span>
+        <span style="font-size:0.78rem; font-weight:400;">{access_badge} • Korangi Creek</span>
     </div>
 </div>
 """, unsafe_allow_html=True)
@@ -278,7 +304,12 @@ elif menu == "➕ Raise New Ticket":
         with col2:
             location = st.text_input("Campus Building / Room", placeholder="e.g., CBM Building, Lab 4")
             priority = st.selectbox("Urgency Priority", ["Low", "Medium", "High", "Critical"])
-            tech_name = st.selectbox("Assign Technician", ["Ali Khan", "Kamran Ahmed", "Bilal Khan", "Tariq Malik"])
+            if st.session_state.is_admin:
+                tech_name = st.selectbox("Assign Technician", ["Ali Khan", "Kamran Ahmed", "Bilal Khan", "Tariq Malik"])
+            else:
+                tech_name = "Pending Admin Assignment"
+                st.text_input("Assigned Technician", value="Pending Admin Assignment", disabled=True)
+
         description = st.text_area("Issue Description", placeholder="Describe the issue clearly...")
         submitted = st.form_submit_button("🚀 Submit Maintenance Ticket")
 
@@ -304,9 +335,13 @@ elif menu == "➕ Raise New Ticket":
                 st.warning("⚠️ Please fill in your name, location, and description.")
 
 # =========================================================
-# 3. MANAGE & UPDATE TICKETS
+# 3. MANAGE & UPDATE TICKETS (ADMIN / TECHNICIAN ONLY)
 # =========================================================
 elif menu == "📋 Manage & Update Tickets":
+    if not st.session_state.is_admin:
+        st.error("🔒 Restricted Area: Please unlock Admin / Technician access in the sidebar.")
+        st.stop()
+
     st.markdown('<div class="section-header">🛠️ Technician & Admin Ticket Management</div>', unsafe_allow_html=True)
     f1, f2 = st.columns(2)
     with f1:
@@ -326,10 +361,10 @@ elif menu == "📋 Manage & Update Tickets":
     else:
         for t in tickets:
             with st.expander(f"🎫 {t['ticket_id']} | {t['category']} — {t['location']} ({t['status']})"):
-                c1, c2, c3 = st.columns([2, 1, 1])
+                c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
                 with c1:
                     st.write(f"**Description:** {t['description']}")
-                    st.caption(f"Reported by: {t.get('created_by', {}).get('name', 'N/A')} | Technician: {t.get('assigned_technician', {}).get('name', 'Unassigned')}")
+                    st.caption(f"Reported by: {t.get('created_by', {}).get('name', 'N/A')} ({t.get('created_by', {}).get('role', 'User')}) | Technician: {t.get('assigned_technician', {}).get('name', 'Unassigned')}")
                 with c2:
                     new_status = st.selectbox(
                         "Update Status",
@@ -345,5 +380,11 @@ elif menu == "📋 Manage & Update Tickets":
                             {"ticket_id": t["ticket_id"]},
                             {"$set": {"status": new_status}, "$push": {"status_history": {"status": new_status, "updated_at": now_iso}}}
                         )
-                        st.success(f"Updated {t['ticket_id']} to {new_status}!")
+                        st.success(f"Updated {t['ticket_id']}!")
+                        st.rerun()
+                with c4:
+                    st.markdown("<br>", unsafe_allow_html=True)
+                    if st.button("🗑️ Delete", key=f"del_{t['ticket_id']}"):
+                        tickets_col.delete_one({"ticket_id": t["ticket_id"]})
+                        st.warning(f"Deleted {t['ticket_id']}")
                         st.rerun()
