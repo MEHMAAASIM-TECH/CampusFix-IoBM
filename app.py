@@ -12,7 +12,7 @@ import os
 # --- PAGE CONFIGURATION ---
 st.set_page_config(
     page_title="CampusFix | IoBM Smart Maintenance Portal",
-    page_icon="app_icon.png",
+    page_icon="app_icon.png" if os.path.exists("app_icon.png") else "🏛️",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -177,7 +177,7 @@ def init_connection(uri: str):
     return MongoClient(uri, serverSelectionTimeoutMS=10000)
 
 if not MONGO_URI:
-    st.error("⚠️ MONGO_URI not found in Streamlit Secrets.")
+    st.error("⚠️ MONGO_URI not found in .streamlit/secrets.toml or Streamlit Secrets.")
     st.stop()
 
 try:
@@ -190,7 +190,7 @@ except Exception as e:
     st.stop()
 
 # =========================================================
-# PRE-LOGIN GATE
+# LOGIN PORTAL (PRE-LOGIN SCREEN)
 # =========================================================
 if st.session_state.user is None:
     with st.sidebar:
@@ -204,12 +204,13 @@ if st.session_state.user is None:
                 <p style="font-size:0.8rem; opacity:0.9; margin-top:4px;">Institute of Business Management</p>
             </div>
         """, unsafe_allow_html=True)
-        st.info("Sign in with your account or create a password to enter CampusFix.")
+        st.info("Please sign in or create an account to access the CampusFix portal.")
         st.markdown("""
             <div style="background: rgba(0,0,0,0.22); padding: 12px; border-radius: 10px; font-size: 0.82rem; color: white; margin-top: 8px;">
-                <strong>Portal Access Rules</strong><br>
-                • <strong>Students & Faculty:</strong> Sign up, view analytics & raise tickets<br>
-                • <strong>Admin / Technician:</strong> Manage & update ticket statuses
+                <strong>Login Options</strong><br>
+                • <strong>Sign In:</strong> Existing Student / Faculty ID or Email<br>
+                • <strong>Register:</strong> Create new Student / Faculty account<br>
+                • <strong>Admin / Tech:</strong> Unlock with PIN (<code>iobm2026</code>)
             </div>
         """, unsafe_allow_html=True)
         st.markdown("---")
@@ -226,7 +227,7 @@ if st.session_state.user is None:
     st.markdown("""
     <div class="iobm-banner">
         <div>
-            <h1>🏛️ IoBM CampusFix Portal</h1>
+            <h1>🏛️ IoBM CampusFix Login Portal</h1>
             <p>Sign in with your portal credentials or create a student account to continue</p>
         </div>
         <div class="iobm-badge">
@@ -238,6 +239,7 @@ if st.session_state.user is None:
 
     _, center_col, _ = st.columns([1, 1.6, 1])
     with center_col:
+        st.markdown('<div class="section-header">🔑 CampusFix Authentication</div>', unsafe_allow_html=True)
         auth_tab1, auth_tab2, auth_tab3 = st.tabs(["🔑 Sign In", "🎓 Create Student Account", "🛡️ Admin / Technician"])
 
         with auth_tab1:
