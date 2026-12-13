@@ -1,5 +1,6 @@
 import streamlit as st
 from pymongo import MongoClient
+import ssl
 import certifi
 import pandas as pd
 import plotly.express as px
@@ -166,6 +167,7 @@ if "user" not in st.session_state:
 # --- MONGODB CONNECTION ---
 @st.cache_resource
 def init_connection():
+    _ = ssl.create_default_context(cafile=certifi.where())
     return MongoClient(
         MONGO_URI,
         tls=True,
