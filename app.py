@@ -415,6 +415,79 @@ if menu == "📊 Live Analytics Dashboard":
         st.error(f"Could not fetch data from MongoDB Atlas: {e}")
         st.stop()
 
+    if is_admin and st.button("🌱 Seed Sample Tickets"):
+        now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        sample_tickets = [
+            {
+                "ticket_id": "TICK-2026-101",
+                "category": "HVAC / AC",
+                "priority": "High",
+                "description": "Main auditorium split AC not cooling properly during morning lecture.",
+                "location": "Auditorium Hall, Main Block",
+                "status": "Open",
+                "created_by": {"name": "Mehma Aasim", "email": current_user["email"], "role": "Student"},
+                "assigned_technician": {"name": "Kamran Ahmed"},
+                "status_history": [{"status": "Open", "updated_at": now_iso}],
+                "created_at": now_iso
+            },
+            {
+                "ticket_id": "TICK-2026-102",
+                "category": "IT Equipment",
+                "priority": "Critical",
+                "description": "Projector HDMI port not displaying slides in Computer Lab 2.",
+                "location": "CBM Building, Lab 2",
+                "status": "In-Progress",
+                "created_by": {"name": "Areeba Shaikh", "email": current_user["email"], "role": "Student"},
+                "assigned_technician": {"name": "Ali Khan"},
+                "status_history": [{"status": "In-Progress", "updated_at": now_iso}],
+                "created_at": now_iso
+            },
+            {
+                "ticket_id": "TICK-2026-103",
+                "category": "Network",
+                "priority": "High",
+                "description": "Wi-Fi access point dropping connection frequently near library reading area.",
+                "location": "Central Library, 2nd Floor",
+                "status": "Open",
+                "created_by": {"name": "Kainat", "email": current_user["email"], "role": "Student"},
+                "assigned_technician": {"name": "Bilal Khan"},
+                "status_history": [{"status": "Open", "updated_at": now_iso}],
+                "created_at": now_iso
+            },
+            {
+                "ticket_id": "TICK-2026-104",
+                "category": "Electrical",
+                "priority": "Medium",
+                "description": "Two tube lights flickering near corridor washroom entrance.",
+                "location": "North Wing, Ground Floor",
+                "status": "Resolved",
+                "created_by": {"name": "Iqra", "email": current_user["email"], "role": "Student"},
+                "assigned_technician": {"name": "Tariq Malik"},
+                "status_history": [{"status": "Resolved", "updated_at": now_iso}],
+                "created_at": now_iso
+            },
+            {
+                "ticket_id": "TICK-2026-105",
+                "category": "Plumbing",
+                "priority": "Low",
+                "description": "Slow water drainage in washbasin near cafeteria seating area.",
+                "location": "Student Cafeteria",
+                "status": "Closed",
+                "created_by": {"name": "Mehma Aasim", "email": current_user["email"], "role": "Student"},
+                "assigned_technician": {"name": "Kamran Ahmed"},
+                "status_history": [{"status": "Closed", "updated_at": now_iso}],
+                "created_at": now_iso
+            }
+        ]
+        for item in sample_tickets:
+            tickets_col.update_one(
+                {"ticket_id": item["ticket_id"]},
+                {"$setOnInsert": item},
+                upsert=True
+            )
+        st.success("5 sample tickets added to MongoDB Atlas!")
+        st.rerun()
+
     col1, col2, col3, col4 = st.columns(4)
     with col1:
         st.markdown(f'<div class="kpi-card" style="border-left-color:#8B0000;"><div class="kpi-title">Total Tickets</div><div class="kpi-value">{total_tickets}</div></div>', unsafe_allow_html=True)
