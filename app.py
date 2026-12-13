@@ -160,6 +160,153 @@ def verify_password(password: str, salt: str, stored_hash: str) -> bool:
     _, candidate_hash = hash_password(password, salt)
     return secrets.compare_digest(candidate_hash, stored_hash)
 
+# --- SAMPLE DATA SEEDER ---
+def seed_sample_data(users_collection, tickets_collection):
+    sample_users = [
+        {"name": "Mehma Aasim", "email": "20251-37907", "role": "Student", "password": "password123", "created_at": "2026-12-01T08:30:00Z"},
+        {"name": "Areeba Shaikh", "email": "20241-35796", "role": "Student", "password": "password123", "created_at": "2026-12-01T09:00:00Z"},
+        {"name": "Kainat Tariq", "email": "kainat@iobm.edu.pk", "role": "Student", "password": "password123", "created_at": "2026-12-02T10:15:00Z"},
+        {"name": "Iqra Siddiqui", "email": "iqra@iobm.edu.pk", "role": "Student", "password": "password123", "created_at": "2026-12-02T11:00:00Z"},
+        {"name": "Dr. Salman Raza", "email": "salman.raza@iobm.edu.pk", "role": "Faculty", "password": "password123", "created_at": "2026-12-03T08:00:00Z"},
+    ]
+
+    for u in sample_users:
+        if not users_collection.find_one({"email": u["email"]}):
+            salt, pwd_hash = hash_password(u["password"])
+            users_collection.insert_one({
+                "name": u["name"],
+                "email": u["email"],
+                "role": u["role"],
+                "salt": salt,
+                "password_hash": pwd_hash,
+                "created_at": u["created_at"]
+            })
+
+    if tickets_collection.count_documents({}) == 0:
+        sample_tickets = [
+            {
+                "ticket_id": "TICK-2026-101",
+                "category": "IT Equipment",
+                "priority": "High",
+                "description": "Projector in Computing Lab 3 flickers intermittently during lectures.",
+                "location": "Computing Block, Lab 3",
+                "status": "Open",
+                "created_by": {"name": "Mehma Aasim", "email": "20251-37907", "role": "Student"},
+                "assigned_technician": {"name": "Kamran Ahmed"},
+                "status_history": [
+                    {"status": "Open", "updated_at": "2026-12-04T09:10:00Z"}
+                ],
+                "created_at": "2026-12-04T09:10:00Z"
+            },
+            {
+                "ticket_id": "TICK-2026-102",
+                "category": "HVAC / AC",
+                "priority": "Critical",
+                "description": "Central air conditioning unit in Main Auditorium not cooling adequately.",
+                "location": "Main Auditorium",
+                "status": "In-Progress",
+                "created_by": {"name": "Dr. Salman Raza", "email": "salman.raza@iobm.edu.pk", "role": "Faculty"},
+                "assigned_technician": {"name": "Ali Khan"},
+                "status_history": [
+                    {"status": "Open", "updated_at": "2026-12-04T11:20:00Z"},
+                    {"status": "In-Progress", "updated_at": "2026-12-05T08:45:00Z"}
+                ],
+                "created_at": "2026-12-04T11:20:00Z"
+            },
+            {
+                "ticket_id": "TICK-2026-103",
+                "category": "Network",
+                "priority": "High",
+                "description": "Campus Wi-Fi access point drops packets frequently on the 2nd floor.",
+                "location": "CBM Building, 2nd Floor",
+                "status": "In-Progress",
+                "created_by": {"name": "Areeba Shaikh", "email": "20241-35796", "role": "Student"},
+                "assigned_technician": {"name": "Bilal Khan"},
+                "status_history": [
+                    {"status": "Open", "updated_at": "2026-12-05T10:05:00Z"},
+                    {"status": "In-Progress", "updated_at": "2026-12-05T14:30:00Z"}
+                ],
+                "created_at": "2026-12-05T10:05:00Z"
+            },
+            {
+                "ticket_id": "TICK-2026-104",
+                "category": "Electrical",
+                "priority": "Medium",
+                "description": "Two wall power sockets near study tables in Library Reading Hall are loose.",
+                "location": "Central Library, Reading Hall",
+                "status": "Resolved",
+                "created_by": {"name": "Kainat Tariq", "email": "kainat@iobm.edu.pk", "role": "Student"},
+                "assigned_technician": {"name": "Ali Khan"},
+                "status_history": [
+                    {"status": "Open", "updated_at": "2026-12-06T09:00:00Z"},
+                    {"status": "In-Progress", "updated_at": "2026-12-06T12:15:00Z"},
+                    {"status": "Resolved", "updated_at": "2026-12-06T16:40:00Z"}
+                ],
+                "created_at": "2026-12-06T09:00:00Z"
+            },
+            {
+                "ticket_id": "TICK-2026-105",
+                "category": "Plumbing",
+                "priority": "High",
+                "description": "Water leakage under washbasin in Ground Floor washroom near Cafeteria.",
+                "location": "Student Center, Ground Floor",
+                "status": "Open",
+                "created_by": {"name": "Iqra Siddiqui", "email": "iqra@iobm.edu.pk", "role": "Student"},
+                "assigned_technician": {"name": "Tariq Malik"},
+                "status_history": [
+                    {"status": "Open", "updated_at": "2026-12-07T10:50:00Z"}
+                ],
+                "created_at": "2026-12-07T10:50:00Z"
+            },
+            {
+                "ticket_id": "TICK-2026-106",
+                "category": "Furniture",
+                "priority": "Low",
+                "description": "Three desk chairs in Classroom LR-08 need wheel and backrest tightening.",
+                "location": "North Wing, Room LR-08",
+                "status": "Closed",
+                "created_by": {"name": "Mehma Aasim", "email": "20251-37907", "role": "Student"},
+                "assigned_technician": {"name": "Tariq Malik"},
+                "status_history": [
+                    {"status": "Open", "updated_at": "2026-12-08T08:20:00Z"},
+                    {"status": "Resolved", "updated_at": "2026-12-08T15:10:00Z"},
+                    {"status": "Closed", "updated_at": "2026-12-09T09:00:00Z"}
+                ],
+                "created_at": "2026-12-08T08:20:00Z"
+            },
+            {
+                "ticket_id": "TICK-2026-107",
+                "category": "Security / CCTV",
+                "priority": "Critical",
+                "description": "Entrance corridor CCTV camera feed offline near East Gate parking.",
+                "location": "East Gate Corridor",
+                "status": "In-Progress",
+                "created_by": {"name": "Dr. Salman Raza", "email": "salman.raza@iobm.edu.pk", "role": "Faculty"},
+                "assigned_technician": {"name": "Kamran Ahmed"},
+                "status_history": [
+                    {"status": "Open", "updated_at": "2026-12-10T13:00:00Z"},
+                    {"status": "In-Progress", "updated_at": "2026-12-10T14:25:00Z"}
+                ],
+                "created_at": "2026-12-10T13:00:00Z"
+            },
+            {
+                "ticket_id": "TICK-2026-108",
+                "category": "IT Equipment",
+                "priority": "Medium",
+                "description": "Workstation PC #14 in Database Lab fails to boot into OS.",
+                "location": "Computing Block, Database Lab",
+                "status": "Resolved",
+                "created_by": {"name": "Areeba Shaikh", "email": "20241-35796", "role": "Student"},
+                "assigned_technician": {"name": "Bilal Khan"},
+                "status_history": [
+                    {"status": "Open", "updated_at": "2026-12-11T09:40:00Z"},
+                    {"status": "Resolved", "updated_at": "2026-12-11T13:55:00Z"}
+                ],
+                "created_at": "2026-12-11T09:40:00Z"
+            }
+        ]
+        tickets_collection.insert_many(sample_tickets)
+
 # --- SESSION STATE ---
 if "user" not in st.session_state:
     st.session_state.user = None
@@ -183,24 +330,29 @@ try:
     db = client["campusfix_db"]
     tickets_col = db["tickets"]
     users_col = db["users"]
+    seed_sample_data(users_col, tickets_col)
 except Exception as e:
     st.error(f"Database Connection Error: {e}")
     st.stop()
 
 # =========================================================
-# PRE-LOGIN GATE (LIKE MYIOBM PORTAL)
+# SIDEBAR & LOGIN PORTAL
 # =========================================================
-if st.session_state.user is None:
-    with st.sidebar:
-        col_l, col_m, col_r = st.columns([1, 2, 1])
-        with col_m:
-            st.image("logo.png", width="stretch")
-        st.markdown("""
-            <div style="text-align:center; padding: 6px 5px 14px 5px;">
-                <h3 style="margin:0; font-weight:800;">CAMPUSFIX</h3>
-                <p style="font-size:0.8rem; opacity:0.9; margin-top:4px;">Institute of Business Management</p>
-            </div>
-        """, unsafe_allow_html=True)
+current_user = st.session_state.user
+is_admin = bool(current_user and current_user.get("role") in ["Admin", "Technician"])
+
+with st.sidebar:
+    col_l, col_m, col_r = st.columns([1, 2, 1])
+    with col_m:
+        st.image("logo.png", width="stretch")
+    st.markdown("""
+        <div style="text-align:center; padding: 6px 5px 14px 5px;">
+            <h3 style="margin:0; font-weight:800;">CAMPUSFIX</h3>
+            <p style="font-size:0.8rem; opacity:0.9; margin-top:4px;">Institute of Business Management</p>
+        </div>
+    """, unsafe_allow_html=True)
+
+    if current_user is None:
         st.info("Sign in with your account or create a password to enter CampusFix.")
         st.markdown("""
             <div style="background: rgba(0,0,0,0.22); padding: 12px; border-radius: 10px; font-size: 0.82rem; color: white; margin-top: 8px;">
@@ -209,25 +361,46 @@ if st.session_state.user is None:
                 • <strong>Admin / Technician:</strong> Manage & update ticket statuses
             </div>
         """, unsafe_allow_html=True)
-        st.markdown("---")
-        st.markdown("""
-            <div style="background: rgba(0,0,0,0.22); padding: 12px; border-radius: 10px; font-size: 0.82rem; color: white;">
-                <strong>ADBMS Lab Project</strong><br>
-                • Mehma Aasim<br>
-                • Areeba Shaikh<br>
-                • Kainat<br>
-                • Iqra
+    else:
+        st.markdown(f"""
+            <div style="background: rgba(0,0,0,0.25); padding: 10px 12px; border-radius: 10px; font-size: 0.82rem; color: white; margin-bottom: 10px;">
+                <strong>Signed in as:</strong> {current_user['name']}<br>
+                <strong>Role:</strong> {current_user['role']}
             </div>
         """, unsafe_allow_html=True)
 
+        if st.button("🚪 Sign Out"):
+            st.session_state.user = None
+            st.rerun()
+
+        st.markdown("---")
+        if is_admin:
+            nav_options = ["📊 Live Analytics Dashboard", "➕ Raise New Ticket", "📋 Manage & Update Tickets"]
+        else:
+            nav_options = ["📊 Live Analytics Dashboard", "➕ Raise New Ticket"]
+
+        menu = st.radio("PORTAL NAVIGATION", nav_options)
+
+    st.markdown("---")
+    st.markdown("""
+        <div style="background: rgba(0,0,0,0.22); padding: 12px; border-radius: 10px; font-size: 0.82rem; color: white;">
+            <strong>ADBMS Lab Project</strong><br>
+            • Mehma Aasim<br>
+            • Areeba Shaikh<br>
+            • Kainat<br>
+            • Iqra
+        </div>
+    """, unsafe_allow_html=True)
+
+if current_user is None:
     st.markdown("""
     <div class="iobm-banner">
         <div>
-            <h1>🏛️ IoBM CampusFix Portal</h1>
-            <p>Sign in with your portal credentials or create a student account to continue</p>
+            <h1>🏛️ IoBM CampusFix Login Portal</h1>
+            <p>Sign in with your portal credentials or create a student account to access CampusFix</p>
         </div>
         <div class="iobm-badge">
-            🔐 Portal Authentication<br>
+            🔐 Login Portal<br>
             <span style="font-size:0.78rem; font-weight:400;">Korangi Creek Campus</span>
         </div>
     </div>
@@ -317,51 +490,8 @@ if st.session_state.user is None:
     st.stop()
 
 # =========================================================
-# AUTHENTICATED PORTAL (SHOWN ONLY AFTER LOGIN)
+# AUTHENTICATED PORTAL
 # =========================================================
-current_user = st.session_state.user
-is_admin = current_user.get("role") in ["Admin", "Technician"]
-
-with st.sidebar:
-    col_l, col_m, col_r = st.columns([1, 2, 1])
-    with col_m:
-        st.image("logo.png", width="stretch")
-    st.markdown("""
-        <div style="text-align:center; padding: 6px 5px 14px 5px;">
-            <h3 style="margin:0; font-weight:800;">CAMPUSFIX</h3>
-            <p style="font-size:0.8rem; opacity:0.9; margin-top:4px;">Institute of Business Management</p>
-        </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown(f"""
-        <div style="background: rgba(0,0,0,0.25); padding: 10px 12px; border-radius: 10px; font-size: 0.82rem; color: white; margin-bottom: 10px;">
-            <strong>Signed in as:</strong> {current_user['name']}<br>
-            <strong>Role:</strong> {current_user['role']}
-        </div>
-    """, unsafe_allow_html=True)
-
-    if st.button("🚪 Sign Out"):
-        st.session_state.user = None
-        st.rerun()
-
-    st.markdown("---")
-    if is_admin:
-        nav_options = ["📊 Live Analytics Dashboard", "➕ Raise New Ticket", "📋 Manage & Update Tickets"]
-    else:
-        nav_options = ["📊 Live Analytics Dashboard", "➕ Raise New Ticket"]
-
-    menu = st.radio("PORTAL NAVIGATION", nav_options)
-    st.markdown("---")
-    st.markdown("""
-        <div style="background: rgba(0,0,0,0.22); padding: 12px; border-radius: 10px; font-size: 0.82rem; color: white;">
-            <strong>ADBMS Lab Project</strong><br>
-            • Mehma Aasim<br>
-            • Areeba Shaikh<br>
-            • Kainat<br>
-            • Iqra
-        </div>
-    """, unsafe_allow_html=True)
-
 role_label = "🛡️ Admin / Technician" if is_admin else f"🎓 {current_user['role']}"
 st.markdown(f"""
 <div class="iobm-banner">
