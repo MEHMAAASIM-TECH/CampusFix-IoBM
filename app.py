@@ -1,5 +1,6 @@
 import streamlit as st
 from pymongo import MongoClient
+import certifi
 import pandas as pd
 import plotly.express as px
 from datetime import datetime, timezone
@@ -168,8 +169,8 @@ def init_connection():
     return MongoClient(
         MONGO_URI,
         tls=True,
-        tlsAllowInvalidCertificates=True,
-        serverSelectionTimeoutMS=8000
+        tlsCAFile=certifi.where(),
+        serverSelectionTimeoutMS=10000
     )
 
 try:
