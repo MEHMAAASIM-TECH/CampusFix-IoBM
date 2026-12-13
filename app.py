@@ -94,11 +94,13 @@ st.markdown("""
     [data-testid="stSidebar"] h3 {
         color: #FFFFFF !important;
     }
-    /* Keep alert boxes inside sidebar high-contrast and readable */
-    [data-testid="stSidebar"] [data-testid="stAlert"] p,
-    [data-testid="stSidebar"] [data-testid="stAlert"] span,
-    [data-testid="stSidebar"] [data-testid="stAlert"] div {
-        color: #1E1E1E !important;
+    [data-testid="stSidebar"] [data-testid="stAlert"],
+    [data-testid="stSidebar"] [data-testid="stAlert"] * {
+        color: #111111 !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stAlert"] {
+        background-color: #FFF8E7 !important;
+        border-left: 4px solid #D4AF37 !important;
     }
     [data-testid="stSidebar"] input {
         color: #1E1E1E !important;
@@ -196,11 +198,11 @@ if st.session_state.user is None:
                 <p style="font-size:0.8rem; opacity:0.9; margin-top:4px;">Institute of Business Management</p>
             </div>
         """, unsafe_allow_html=True)
-        st.info("🔒 Sign in with your student/faculty account or create a new password to access the portal.")
+        st.info("Sign in with your account or create a password to enter CampusFix.")
         st.markdown("""
             <div style="background: rgba(0,0,0,0.22); padding: 12px; border-radius: 10px; font-size: 0.82rem; color: white; margin-top: 8px;">
                 <strong>Portal Access Rules</strong><br>
-                • <strong>Students & Faculty:</strong> Create account, view analytics & raise tickets<br>
+                • <strong>Students & Faculty:</strong> Sign up, view analytics & raise tickets<br>
                 • <strong>Admin / Technician:</strong> Manage & update ticket statuses
             </div>
         """, unsafe_allow_html=True)
@@ -232,7 +234,6 @@ if st.session_state.user is None:
     with center_col:
         auth_tab1, auth_tab2, auth_tab3 = st.tabs(["🔑 Sign In", "🎓 Create Student Account", "🛡️ Admin / Technician"])
 
-        # --- TAB 1: USER SIGN IN ---
         with auth_tab1:
             with st.form("login_form"):
                 login_email = st.text_input("IoBM Email or Student ID", placeholder="e.g., 20251-37907 or name@iobm.edu.pk")
@@ -255,7 +256,6 @@ if st.session_state.user is None:
                         else:
                             st.error("Invalid credentials. If you are new, create an account in the 'Create Student Account' tab.")
 
-        # --- TAB 2: STUDENT / FACULTY SELF-REGISTRATION ---
         with auth_tab2:
             with st.form("register_form"):
                 reg_name = st.text_input("Full Name", placeholder="e.g., Mehma Aasim")
@@ -269,4 +269,268 @@ if st.session_state.user is None:
                     clean_email = reg_email.strip().lower()
                     if not reg_name.strip() or not clean_email or not reg_pass:
                         st.warning("Please fill in all required fields.")
-                    elif
+                    elif len(reg_pass) < 6:
+                        st.warning("Password must be at least 6 characters.")
+                    elif reg_pass != reg_pass2:
+                        st.error("Passwords do not match.")
+                    elif users_col.find_one({"email": clean_email}):
+                        st.error("An account with this ID/email already exists. Please sign in.")
+                    else:
+                        salt, pwd_hash = hash_password(reg_pass)
+                        now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                        users_col.insert_one({
+                            "name": reg_name.strip(),
+                            "email": clean_email,
+                            "role": reg_role,
+                            "salt": salt,
+                            "password_hash": pwd_hash,
+                            "created_at": now_iso
+                        })
+                        st.session_state.user = {
+                            "name": reg_name.strip(),
+                            "email": clean_email,
+                            "role": reg_role
+                        }
+                        st.success("Account created in MongoDB Atlas! Loading portal...")
+                        st.rerun()
+
+        with auth_tab3:
+            with st.form("admin_login_form"):
+                admin_name = st.text_input("Staff / Admin Name", value="Maintenance Admin")
+                admin_pin = st.text_input("Admin / Technician PIN", type="password", placeholder="Enter Admin PIN")
+                admin_btn = st.form_submit_button("Unlock Admin Portal")
+
+                if admin_btn:
+                    if admin_pin == ADMIN_PIN:
+                        st.session_state.user = {
+                            "name": admin_name.strip() or "Maintenance Admin",
+                            "email": "admin@iobm.edu.pk",
+                            "role": "Admin"
+                        }
+                        st.rerun()
+                    else:
+                        st.error("Invalid Admin PIN.")
+
+    st.stop()
+
+# =========================================================
+# AUTHENTICATED PORTAL (SHOWN ONLY AFTER LOGIN)
+# =========================================================
+current_user = st.session_state.user
+is_admin = current_user.get("role") in ["Admin", "Technician"]
+
+with st.sidebar:
+    col_l, col_m, col_r = st.columns([1, 2, 1])
+    with col_m:
+        st.image("logo.png", width="stretch")
+    st.markdown("""
+        <div style="text-align:center; padding: 6px 5px 14px 5px;">
+            <h3 style="margin:0; font-weight:800;">CAMPUSFIX</h3>
+            <p style="font-size:0.8rem; opacity:0.9; margin-top:4px;">Institute of Business Management</p>
+        </div>
+    """, unsafe_allow_html=True)
+
+    st.markdown(f"""
+        <div style="background: rgba(0,0,0,0.25); padding: 10px 12px; border-radius: 10px; font-size: 0.82rem; color: white; margin-bottom: 10px;">
+            <strong>Signed in as:</strong> {current_user['name']}<br>
+            <strong>Role:</strong> {current_user['role']}
+        </div>
+    """, unsafe_allow_html=True)
+
+    if st.button("🚪 Sign Out"):
+        st.session_state.user = None
+        st.rerun()
+
+    st.markdown("---")
+    if is_admin:
+        nav_options = ["📊 Live Analytics Dashboard", "➕ Raise New Ticket", "📋 Manage & Update Tickets"]
+    else:
+        nav_options = ["📊 Live Analytics Dashboard", "➕ Raise New Ticket"]
+
+    menu = st.radio("PORTAL NAVIGATION", nav_options)
+    st.markdown("---")
+    st.markdown("""
+        <div style="background: rgba(0,0,0,0.22); padding: 12px; border-radius: 10px; font-size: 0.82rem; color: white;">
+            <strong>ADBMS Lab Project</strong><br>
+            • Mehma Aasim<br>
+            • Areeba Shaikh<br>
+            • Kainat<br>
+            • Iqra
+        </div>
+    """, unsafe_allow_html=True)
+
+role_label = "🛡️ Admin / Technician" if is_admin else f"🎓 {current_user['role']}"
+st.markdown(f"""
+<div class="iobm-banner">
+    <div>
+        <h1>🏛️ IoBM CampusFix Portal</h1>
+        <p>Smart Campus Infrastructure, Facility Operations & Real-Time Maintenance System</p>
+    </div>
+    <div class="iobm-badge">
+        🟢 MongoDB Atlas Live<br>
+        <span style="font-size:0.78rem; font-weight:400;">{role_label} • Korangi Creek</span>
+    </div>
+</div>
+""", unsafe_allow_html=True)
+
+# =========================================================
+# 1. LIVE ANALYTICS DASHBOARD
+# =========================================================
+if menu == "📊 Live Analytics Dashboard":
+    st.markdown('<div class="section-header">📈 Campus-Wide Maintenance Overview</div>', unsafe_allow_html=True)
+
+    try:
+        total_tickets = tickets_col.count_documents({})
+        open_tickets = tickets_col.count_documents({"status": "Open"})
+        in_progress = tickets_col.count_documents({"status": "In-Progress"})
+        resolved_tickets = tickets_col.count_documents({"status": {"$in": ["Resolved", "Closed"]}})
+    except Exception as e:
+        st.error(f"Could not fetch data from MongoDB Atlas: {e}")
+        st.stop()
+
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        st.markdown(f'<div class="kpi-card" style="border-left-color:#8B0000;"><div class="kpi-title">Total Tickets</div><div class="kpi-value">{total_tickets}</div></div>', unsafe_allow_html=True)
+    with col2:
+        st.markdown(f'<div class="kpi-card" style="border-left-color:#DC3545;"><div class="kpi-title">🔴 Open Issues</div><div class="kpi-value">{open_tickets}</div></div>', unsafe_allow_html=True)
+    with col3:
+        st.markdown(f'<div class="kpi-card" style="border-left-color:#FFC107;"><div class="kpi-title">🟡 In-Progress</div><div class="kpi-value">{in_progress}</div></div>', unsafe_allow_html=True)
+    with col4:
+        st.markdown(f'<div class="kpi-card" style="border-left-color:#198754;"><div class="kpi-title">🟢 Resolved / Closed</div><div class="kpi-value">{resolved_tickets}</div></div>', unsafe_allow_html=True)
+
+    st.markdown("<br>", unsafe_allow_html=True)
+
+    c1, c2 = st.columns(2)
+    with c1:
+        st.markdown('<div class="section-header">📊 Tickets by Category ($group)</div>', unsafe_allow_html=True)
+        cat_data = list(tickets_col.aggregate([{"$group": {"_id": "$category", "count": {"$sum": 1}}}, {"$sort": {"count": -1}}]))
+        if cat_data:
+            df_cat = pd.DataFrame(cat_data).rename(columns={"_id": "Category", "count": "Tickets"})
+            fig_cat = px.bar(
+                df_cat, x="Category", y="Tickets",
+                color="Tickets",
+                color_continuous_scale=["#F5B7B1", "#C8102E", "#7A0000"],
+                text_auto=True
+            )
+            fig_cat.update_layout(plot_bgcolor="rgba(255,255,255,0.9)", paper_bgcolor="rgba(255,255,255,0.9)", showlegend=False, height=340)
+            st.plotly_chart(fig_cat, width="stretch")
+
+    with c2:
+        st.markdown('<div class="section-header">🚨 Tickets by Priority ($group)</div>', unsafe_allow_html=True)
+        prio_data = list(tickets_col.aggregate([{"$group": {"_id": "$priority", "count": {"$sum": 1}}}]))
+        if prio_data:
+            df_prio = pd.DataFrame(prio_data).rename(columns={"_id": "Priority", "count": "Tickets"})
+            fig_prio = px.pie(
+                df_prio, names="Priority", values="Tickets",
+                hole=0.48,
+                color="Priority",
+                color_discrete_map={"Critical": "#7A0000", "High": "#C8102E", "Medium": "#E67E22", "Low": "#D4AF37"}
+            )
+            fig_prio.update_layout(paper_bgcolor="rgba(255,255,255,0.9)", height=340)
+            st.plotly_chart(fig_prio, width="stretch")
+
+    st.markdown('<div class="section-header">🕒 Live Campus Ticket Feed</div>', unsafe_allow_html=True)
+    recent_docs = list(tickets_col.find({}, {"_id": 0, "ticket_id": 1, "category": 1, "priority": 1, "location": 1, "status": 1, "description": 1}).sort("created_at", -1))
+    if recent_docs:
+        st.dataframe(pd.DataFrame(recent_docs), width="stretch", hide_index=True)
+    else:
+        st.warning("Database connected, but the 'tickets' collection is currently empty.")
+
+# =========================================================
+# 2. RAISE NEW TICKET
+# =========================================================
+elif menu == "➕ Raise New Ticket":
+    st.markdown('<div class="section-header">📝 Submit a Campus Maintenance Request</div>', unsafe_allow_html=True)
+    with st.form("new_ticket_form", clear_on_submit=True):
+        col1, col2 = st.columns(2)
+        with col1:
+            reporter_name = st.text_input("Your Name", value=current_user["name"])
+            reporter_role = st.selectbox("Role", ["Student", "Faculty", "Staff", "Administration"], index=0 if current_user["role"] == "Student" else 1)
+            category = st.selectbox("Maintenance Category", ["Electrical", "Plumbing", "IT Equipment", "HVAC / AC", "Network", "Furniture", "Security / CCTV"])
+        with col2:
+            location = st.text_input("Campus Building / Room", placeholder="e.g., CBM Building, Lab 4")
+            priority = st.selectbox("Urgency Priority", ["Low", "Medium", "High", "Critical"])
+            if is_admin:
+                tech_name = st.selectbox("Assign Technician", ["Ali Khan", "Kamran Ahmed", "Bilal Khan", "Tariq Malik"])
+            else:
+                tech_name = "Pending Admin Assignment"
+                st.text_input("Assigned Technician", value="Pending Admin Assignment", disabled=True)
+
+        description = st.text_area("Issue Description", placeholder="Describe the issue clearly...")
+        submitted = st.form_submit_button("🚀 Submit Maintenance Ticket")
+
+        if submitted:
+            if reporter_name.strip() and location.strip() and description.strip():
+                now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                new_id = f"TICK-2026-{random.randint(200, 999)}"
+                tickets_col.insert_one({
+                    "ticket_id": new_id,
+                    "category": category,
+                    "priority": priority,
+                    "description": description.strip(),
+                    "location": location.strip(),
+                    "status": "Open",
+                    "created_by": {"name": reporter_name.strip(), "email": current_user["email"], "role": reporter_role},
+                    "assigned_technician": {"name": tech_name},
+                    "status_history": [{"status": "Open", "updated_at": now_iso}],
+                    "created_at": now_iso
+                })
+                st.success(f"✅ Ticket **{new_id}** logged into MongoDB Atlas!")
+                st.balloons()
+            else:
+                st.warning("⚠️ Please fill in your name, location, and description.")
+
+# =========================================================
+# 3. MANAGE & UPDATE TICKETS (ADMIN / TECHNICIAN ONLY)
+# =========================================================
+elif menu == "📋 Manage & Update Tickets":
+    if not is_admin:
+        st.error("🔒 Restricted Area: Only Admins and Technicians can manage or delete tickets.")
+        st.stop()
+
+    st.markdown('<div class="section-header">🛠️ Technician & Admin Ticket Management</div>', unsafe_allow_html=True)
+    f1, f2 = st.columns(2)
+    with f1:
+        status_filter = st.selectbox("Filter by Status", ["All", "Open", "In-Progress", "Resolved", "Closed"])
+    with f2:
+        cat_filter = st.selectbox("Filter by Category", ["All", "Electrical", "Plumbing", "IT Equipment", "HVAC / AC", "Network", "Furniture", "Security / CCTV"])
+
+    query = {}
+    if status_filter != "All":
+        query["status"] = status_filter
+    if cat_filter != "All":
+        query["category"] = cat_filter
+
+    tickets = list(tickets_col.find(query).sort("created_at", -1))
+    if not tickets:
+        st.info("No tickets found.")
+    else:
+        for t in tickets:
+            with st.expander(f"🎫 {t['ticket_id']} | {t['category']} — {t['location']} ({t['status']})"):
+                c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
+                with c1:
+                    st.write(f"**Description:** {t['description']}")
+                    st.caption(f"Reported by: {t.get('created_by', {}).get('name', 'N/A')} ({t.get('created_by', {}).get('role', 'User')}) | Technician: {t.get('assigned_technician', {}).get('name', 'Unassigned')}")
+                with c2:
+                    new_status = st.selectbox(
+                        "Update Status",
+                        ["Open", "In-Progress", "Resolved", "Closed"],
+                        index=["Open", "In-Progress", "Resolved", "Closed"].index(t["status"]),
+                        key=f"status_{t['ticket_id']}"
+                    )
+                with c3:
+                    st.markdown("<br>", unsafe_allow_html=True)
+                    if st.button("Save Update", key=f"btn_{t['ticket_id']}"):
+                        now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                        tickets_col.update_one(
+                            {"ticket_id": t["ticket_id"]},
+                            {"$set": {"status": new_status}, "$push": {"status_history": {"status": new_status, "updated_at": now_iso}}}
+                        )
+                        st.success(f"Updated {t['ticket_id']}!")
+                        st.rerun()
+                with c4:
+                    st.markdown("<br>", unsafe_allow_html=True)
+                    if st.button("🗑️ Delete", key=f"del_{t['ticket_id']}"):
+                        tickets_col.delete_one({"ticket_id": t["ticket_id"]})
+                        st.warning(f"Deleted {t['ticket_id']}")
+                        st.rerun()
