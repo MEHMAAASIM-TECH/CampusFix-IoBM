@@ -1,5 +1,6 @@
 import streamlit as st
 from pymongo import MongoClient
+from pymongo.errors import PyMongoError
 import pandas as pd
 import plotly.express as px
 from datetime import datetime, timezone
@@ -138,20 +139,26 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # --- SECRETS & PASSWORD HELPERS ---
-try:
-    MONGO_URI = st.secrets["MONGO_URI"]
-except Exception:
-    MONGO_URI = os.getenv("MONGO_URI", "")
+def get_secret_value(key: str, default: str = "") -> str:
+    try:
+        if key in st.secrets:
+            return str(st.secrets[key]).strip()
+    except Exception:
+        pass
+    return os.getenv(key, default).strip()
 
-try:
-    ADMIN_PIN = st.secrets["ADMIN_PASSWORD"]
-except Exception:
-    ADMIN_PIN = os.getenv("ADMIN_PASSWORD", "iobm2026")
+MONGO_URI = get_secret_value("MONGO_URI", "")
+ADMIN_PIN = get_secret_value("ADMIN_PASSWORD", "iobm2026")
 
 def hash_password(password: str, salt: str | None = None) -> tuple[str, str]:
     if salt is None:
         salt = secrets.token_hex(16)
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000).hex()
+    digest = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        salt.encode("utf-8"),
+        100_000
+    ).hex()
     return salt, digest
 
 def verify_password(password: str, salt: str, stored_hash: str) -> bool:
@@ -162,36 +169,35 @@ def verify_password(password: str, salt: str, stored_hash: str) -> bool:
 if "user" not in st.session_state:
     st.session_state.user = None
 
-# --- MONGODB CONNECTION ---
-@st.cache_resource
-def init_connection():
-    return MongoClient(
-        MONGO_URI,
-        tls=True,
-        tlsAllowInvalidCertificates=True,
-        serverSelectionTimeoutMS=10000
-    )
+# --- MONGODB ATLAS CONNECTION ---
+@st.cache_resource(show_spinner="Connecting to MongoDB Atlas...")
+def init_connection(uri: str):
+    if not uri:
+        raise ValueError("MONGO_URI is empty.")
+    return MongoClient(uri, serverSelectionTimeoutMS=10000)
+
+if not MONGO_URI:
+    st.error("⚠️ MONGO_URI not found in Streamlit Secrets.")
+    st.stop()
 
 try:
-    if not MONGO_URI:
-        st.error("⚠️ MONGO_URI not found in Streamlit Secrets.")
-        st.stop()
-    client = init_connection()
+    client = init_connection(MONGO_URI)
     db = client["campusfix_db"]
     tickets_col = db["tickets"]
     users_col = db["users"]
 except Exception as e:
-    st.error(f"Database Connection Error: {e}")
+    st.error(f"MongoDB Atlas Connection Error: {e}")
     st.stop()
 
 # =========================================================
-# PRE-LOGIN GATE (LIKE MYIOBM PORTAL)
+# PRE-LOGIN GATE
 # =========================================================
 if st.session_state.user is None:
     with st.sidebar:
         col_l, col_m, col_r = st.columns([1, 2, 1])
         with col_m:
-            st.image("logo.png", width="stretch")
+            if os.path.exists("logo.png"):
+                st.image("logo.png", width="stretch")
         st.markdown("""
             <div style="text-align:center; padding: 6px 5px 14px 5px;">
                 <h3 style="margin:0; font-weight:800;">CAMPUSFIX</h3>
@@ -245,16 +251,19 @@ if st.session_state.user is None:
                     if not identifier or not login_pass:
                         st.warning("Please enter both your ID/email and password.")
                     else:
-                        doc = users_col.find_one({"email": identifier})
-                        if doc and verify_password(login_pass, doc.get("salt", ""), doc.get("password_hash", "")):
-                            st.session_state.user = {
-                                "name": doc["name"],
-                                "email": doc["email"],
-                                "role": doc.get("role", "Student")
-                            }
-                            st.rerun()
-                        else:
-                            st.error("Invalid credentials. If you are new, create an account in the 'Create Student Account' tab.")
+                        try:
+                            doc = users_col.find_one({"email": identifier})
+                            if doc and verify_password(login_pass, doc.get("salt", ""), doc.get("password_hash", "")):
+                                st.session_state.user = {
+                                    "name": doc["name"],
+                                    "email": doc["email"],
+                                    "role": doc.get("role", "Student")
+                                }
+                                st.rerun()
+                            else:
+                                st.error("Invalid credentials. If you are new, create an account in the 'Create Student Account' tab.")
+                        except PyMongoError as e:
+                            st.error(f"Database query failed: {e}")
 
         with auth_tab2:
             with st.form("register_form"):
@@ -273,26 +282,30 @@ if st.session_state.user is None:
                         st.warning("Password must be at least 6 characters.")
                     elif reg_pass != reg_pass2:
                         st.error("Passwords do not match.")
-                    elif users_col.find_one({"email": clean_email}):
-                        st.error("An account with this ID/email already exists. Please sign in.")
                     else:
-                        salt, pwd_hash = hash_password(reg_pass)
-                        now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-                        users_col.insert_one({
-                            "name": reg_name.strip(),
-                            "email": clean_email,
-                            "role": reg_role,
-                            "salt": salt,
-                            "password_hash": pwd_hash,
-                            "created_at": now_iso
-                        })
-                        st.session_state.user = {
-                            "name": reg_name.strip(),
-                            "email": clean_email,
-                            "role": reg_role
-                        }
-                        st.success("Account created in MongoDB Atlas! Loading portal...")
-                        st.rerun()
+                        try:
+                            if users_col.find_one({"email": clean_email}):
+                                st.error("An account with this ID/email already exists. Please sign in.")
+                            else:
+                                salt, pwd_hash = hash_password(reg_pass)
+                                now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                                users_col.insert_one({
+                                    "name": reg_name.strip(),
+                                    "email": clean_email,
+                                    "role": reg_role,
+                                    "salt": salt,
+                                    "password_hash": pwd_hash,
+                                    "created_at": now_iso
+                                })
+                                st.session_state.user = {
+                                    "name": reg_name.strip(),
+                                    "email": clean_email,
+                                    "role": reg_role
+                                }
+                                st.success("Account created in MongoDB Atlas! Loading portal...")
+                                st.rerun()
+                        except PyMongoError as e:
+                            st.error(f"Could not create account: {e}")
 
         with auth_tab3:
             with st.form("admin_login_form"):
@@ -314,7 +327,7 @@ if st.session_state.user is None:
     st.stop()
 
 # =========================================================
-# AUTHENTICATED PORTAL (SHOWN ONLY AFTER LOGIN)
+# AUTHENTICATED PORTAL
 # =========================================================
 current_user = st.session_state.user
 is_admin = current_user.get("role") in ["Admin", "Technician"]
@@ -322,7 +335,8 @@ is_admin = current_user.get("role") in ["Admin", "Technician"]
 with st.sidebar:
     col_l, col_m, col_r = st.columns([1, 2, 1])
     with col_m:
-        st.image("logo.png", width="stretch")
+        if os.path.exists("logo.png"):
+            st.image("logo.png", width="stretch")
     st.markdown("""
         <div style="text-align:center; padding: 6px 5px 14px 5px;">
             <h3 style="margin:0; font-weight:800;">CAMPUSFIX</h3>
@@ -384,6 +398,17 @@ if menu == "📊 Live Analytics Dashboard":
         open_tickets = tickets_col.count_documents({"status": "Open"})
         in_progress = tickets_col.count_documents({"status": "In-Progress"})
         resolved_tickets = tickets_col.count_documents({"status": {"$in": ["Resolved", "Closed"]}})
+        cat_data = list(tickets_col.aggregate([
+            {"$group": {"_id": "$category", "count": {"$sum": 1}}},
+            {"$sort": {"count": -1}}
+        ]))
+        prio_data = list(tickets_col.aggregate([
+            {"$group": {"_id": "$priority", "count": {"$sum": 1}}}
+        ]))
+        recent_docs = list(tickets_col.find(
+            {},
+            {"_id": 0, "ticket_id": 1, "category": 1, "priority": 1, "location": 1, "status": 1, "description": 1}
+        ).sort("created_at", -1))
     except Exception as e:
         st.error(f"Could not fetch data from MongoDB Atlas: {e}")
         st.stop()
@@ -403,7 +428,6 @@ if menu == "📊 Live Analytics Dashboard":
     c1, c2 = st.columns(2)
     with c1:
         st.markdown('<div class="section-header">📊 Tickets by Category ($group)</div>', unsafe_allow_html=True)
-        cat_data = list(tickets_col.aggregate([{"$group": {"_id": "$category", "count": {"$sum": 1}}}, {"$sort": {"count": -1}}]))
         if cat_data:
             df_cat = pd.DataFrame(cat_data).rename(columns={"_id": "Category", "count": "Tickets"})
             fig_cat = px.bar(
@@ -417,7 +441,6 @@ if menu == "📊 Live Analytics Dashboard":
 
     with c2:
         st.markdown('<div class="section-header">🚨 Tickets by Priority ($group)</div>', unsafe_allow_html=True)
-        prio_data = list(tickets_col.aggregate([{"$group": {"_id": "$priority", "count": {"$sum": 1}}}]))
         if prio_data:
             df_prio = pd.DataFrame(prio_data).rename(columns={"_id": "Priority", "count": "Tickets"})
             fig_prio = px.pie(
@@ -430,7 +453,6 @@ if menu == "📊 Live Analytics Dashboard":
             st.plotly_chart(fig_prio, width="stretch")
 
     st.markdown('<div class="section-header">🕒 Live Campus Ticket Feed</div>', unsafe_allow_html=True)
-    recent_docs = list(tickets_col.find({}, {"_id": 0, "ticket_id": 1, "category": 1, "priority": 1, "location": 1, "status": 1, "description": 1}).sort("created_at", -1))
     if recent_docs:
         st.dataframe(pd.DataFrame(recent_docs), width="stretch", hide_index=True)
     else:
@@ -461,22 +483,25 @@ elif menu == "➕ Raise New Ticket":
 
         if submitted:
             if reporter_name.strip() and location.strip() and description.strip():
-                now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-                new_id = f"TICK-2026-{random.randint(200, 999)}"
-                tickets_col.insert_one({
-                    "ticket_id": new_id,
-                    "category": category,
-                    "priority": priority,
-                    "description": description.strip(),
-                    "location": location.strip(),
-                    "status": "Open",
-                    "created_by": {"name": reporter_name.strip(), "email": current_user["email"], "role": reporter_role},
-                    "assigned_technician": {"name": tech_name},
-                    "status_history": [{"status": "Open", "updated_at": now_iso}],
-                    "created_at": now_iso
-                })
-                st.success(f"✅ Ticket **{new_id}** logged into MongoDB Atlas!")
-                st.balloons()
+                try:
+                    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                    new_id = f"TICK-2026-{random.randint(200, 999)}"
+                    tickets_col.insert_one({
+                        "ticket_id": new_id,
+                        "category": category,
+                        "priority": priority,
+                        "description": description.strip(),
+                        "location": location.strip(),
+                        "status": "Open",
+                        "created_by": {"name": reporter_name.strip(), "email": current_user["email"], "role": reporter_role},
+                        "assigned_technician": {"name": tech_name},
+                        "status_history": [{"status": "Open", "updated_at": now_iso}],
+                        "created_at": now_iso
+                    })
+                    st.success(f"✅ Ticket **{new_id}** logged into MongoDB Atlas!")
+                    st.balloons()
+                except PyMongoError as e:
+                    st.error(f"Failed to submit ticket: {e}")
             else:
                 st.warning("⚠️ Please fill in your name, location, and description.")
 
@@ -501,7 +526,12 @@ elif menu == "📋 Manage & Update Tickets":
     if cat_filter != "All":
         query["category"] = cat_filter
 
-    tickets = list(tickets_col.find(query).sort("created_at", -1))
+    try:
+        tickets = list(tickets_col.find(query).sort("created_at", -1))
+    except PyMongoError as e:
+        st.error(f"Failed to load tickets: {e}")
+        st.stop()
+
     if not tickets:
         st.info("No tickets found.")
     else:
@@ -521,16 +551,22 @@ elif menu == "📋 Manage & Update Tickets":
                 with c3:
                     st.markdown("<br>", unsafe_allow_html=True)
                     if st.button("Save Update", key=f"btn_{t['ticket_id']}"):
-                        now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-                        tickets_col.update_one(
-                            {"ticket_id": t["ticket_id"]},
-                            {"$set": {"status": new_status}, "$push": {"status_history": {"status": new_status, "updated_at": now_iso}}}
-                        )
-                        st.success(f"Updated {t['ticket_id']}!")
-                        st.rerun()
+                        try:
+                            now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                            tickets_col.update_one(
+                                {"ticket_id": t["ticket_id"]},
+                                {"$set": {"status": new_status}, "$push": {"status_history": {"status": new_status, "updated_at": now_iso}}}
+                            )
+                            st.success(f"Updated {t['ticket_id']}!")
+                            st.rerun()
+                        except PyMongoError as e:
+                            st.error(f"Update failed: {e}")
                 with c4:
                     st.markdown("<br>", unsafe_allow_html=True)
                     if st.button("🗑️ Delete", key=f"del_{t['ticket_id']}"):
-                        tickets_col.delete_one({"ticket_id": t["ticket_id"]})
-                        st.warning(f"Deleted {t['ticket_id']}")
-                        st.rerun()
+                        try:
+                            tickets_col.delete_one({"ticket_id": t["ticket_id"]})
+                            st.warning(f"Deleted {t['ticket_id']}")
+                            st.rerun()
+                        except PyMongoError as e:
+                            st.error(f"Delete failed: {e}")
