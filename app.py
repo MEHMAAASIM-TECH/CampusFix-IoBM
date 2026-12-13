@@ -4,6 +4,8 @@ import pandas as pd
 import plotly.express as px
 from datetime import datetime, timezone
 import random
+import hashlib
+import secrets
 import os
 
 # --- PAGE CONFIGURATION ---
@@ -14,7 +16,7 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# --- CUSTOM IOBM CRIMSON RED & GOLD THEME CSS WITH CAMPUS BACKGROUND ---
+# --- CUSTOM IOBM CRIMSON RED & GOLD THEME CSS ---
 st.markdown("""
 <style>
     .stApp {
@@ -60,6 +62,14 @@ st.markdown("""
         text-align: right;
         backdrop-filter: blur(4px);
     }
+    .login-card {
+        background: rgba(255, 255, 255, 0.97);
+        border-top: 5px solid #8B0000;
+        border-radius: 16px;
+        padding: 28px 32px;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
+        margin-top: 12px;
+    }
     .kpi-card {
         background: rgba(255, 255, 255, 0.96);
         border-left: 6px solid #B20000;
@@ -92,10 +102,6 @@ st.markdown("""
     [data-testid="stSidebar"] h3 {
         color: #FFFFFF !important;
     }
-    [data-testid="stSidebar"] input {
-        color: #1E1E1E !important;
-        background-color: #FFFFFF !important;
-    }
     [data-testid="stSidebar"] img {
         border-radius: 50%;
         background: #FFFFFF;
@@ -127,21 +133,32 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# --- SECRETS & CONFIGURATION ---
+# --- SECRETS & PASSWORD HELPERS ---
 try:
     MONGO_URI = st.secrets["MONGO_URI"]
 except Exception:
     MONGO_URI = os.getenv("MONGO_URI", "")
 
 try:
-    ADMIN_PASSWORD = st.secrets["ADMIN_PASSWORD"]
+    ADMIN_PIN = st.secrets["ADMIN_PASSWORD"]
 except Exception:
-    ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "iobm2026")
+    ADMIN_PIN = os.getenv("ADMIN_PASSWORD", "iobm2026")
 
-# --- SESSION STATE FOR ACCESS CONTROL ---
-if "is_admin" not in st.session_state:
-    st.session_state.is_admin = False
+def hash_password(password: str, salt: str | None = None) -> tuple[str, str]:
+    if salt is None:
+        salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000).hex()
+    return salt, digest
 
+def verify_password(password: str, salt: str, stored_hash: str) -> bool:
+    _, candidate_hash = hash_password(password, salt)
+    return secrets.compare_digest(candidate_hash, stored_hash)
+
+# --- SESSION STATE ---
+if "user" not in st.session_state:
+    st.session_state.user = None  # dict: {"name", "email", "role"}
+
+# --- MONGODB CONNECTION ---
 @st.cache_resource
 def init_connection():
     return MongoClient(
@@ -158,11 +175,145 @@ try:
     client = init_connection()
     db = client["campusfix_db"]
     tickets_col = db["tickets"]
+    users_col = db["users"]
 except Exception as e:
     st.error(f"Database Connection Error: {e}")
     st.stop()
 
-# --- SIDEBAR ---
+# =========================================================
+# PRE-LOGIN GATE (LIKE MYIOBM PORTAL)
+# =========================================================
+if st.session_state.user is None:
+    with st.sidebar:
+        col_l, col_m, col_r = st.columns([1, 2, 1])
+        with col_m:
+            st.image("logo.png", width="stretch")
+        st.markdown("""
+            <div style="text-align:center; padding: 6px 5px 14px 5px;">
+                <h3 style="margin:0; font-weight:800;">CAMPUSFIX</h3>
+                <p style="font-size:0.8rem; opacity:0.9; margin-top:4px;">Institute of Business Management</p>
+            </div>
+        """, unsafe_allow_html=True)
+        st.info("🔒 Please sign in or create your student account to access the portal.")
+        st.markdown("---")
+        st.markdown("""
+            <div style="background: rgba(0,0,0,0.22); padding: 12px; border-radius: 10px; font-size: 0.82rem; color: white;">
+                <strong>ADBMS Lab Project</strong><br>
+                • Mehma Aasim<br>
+                • Areeba Shaikh<br>
+                • Kainat<br>
+                • Iqra
+            </div>
+        """, unsafe_allow_html=True)
+
+    st.markdown("""
+    <div class="iobm-banner">
+        <div>
+            <h1>🏛️ IoBM CampusFix Portal</h1>
+            <p>Sign in with your portal credentials or create a student account to continue</p>
+        </div>
+        <div class="iobm-badge">
+            🔐 Portal Authentication<br>
+            <span style="font-size:0.78rem; font-weight:400;">Korangi Creek Campus</span>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    _, center_col, _ = st.columns([1, 1.6, 1])
+    with center_col:
+        st.markdown('<div class="login-card">', unsafe_allow_html=True)
+        auth_tab1, auth_tab2, auth_tab3 = st.tabs(["🔑 Sign In", "🎓 Create Student Account", "🛡️ Admin / Technician"])
+
+        # --- TAB 1: USER SIGN IN ---
+        with auth_tab1:
+            with st.form("login_form"):
+                login_email = st.text_input("IoBM Email or Student ID", placeholder="e.g., 20251-37907 or name@iobm.edu.pk")
+                login_pass = st.text_input("Password", type="password", placeholder="Enter your password")
+                login_btn = st.form_submit_button("Sign In to Portal")
+
+                if login_btn:
+                    identifier = login_email.strip().lower()
+                    if not identifier or not login_pass:
+                        st.warning("Please enter both your ID/email and password.")
+                    else:
+                        doc = users_col.find_one({"email": identifier})
+                        if doc and verify_password(login_pass, doc.get("salt", ""), doc.get("password_hash", "")):
+                            st.session_state.user = {
+                                "name": doc["name"],
+                                "email": doc["email"],
+                                "role": doc.get("role", "Student")
+                            }
+                            st.rerun()
+                        else:
+                            st.error("Invalid credentials. If you are new, create an account in the 'Create Student Account' tab.")
+
+        # --- TAB 2: STUDENT / FACULTY SELF-REGISTRATION ---
+        with auth_tab2:
+            with st.form("register_form"):
+                reg_name = st.text_input("Full Name", placeholder="e.g., Mehma Aasim")
+                reg_email = st.text_input("Student ID or IoBM Email", placeholder="e.g., 20251-37907")
+                reg_role = st.selectbox("Account Type", ["Student", "Faculty"])
+                reg_pass = st.text_input("Create Password", type="password", placeholder="At least 6 characters")
+                reg_pass2 = st.text_input("Confirm Password", type="password", placeholder="Re-enter password")
+                reg_btn = st.form_submit_button("Create Account & Save")
+
+                if reg_btn:
+                    clean_email = reg_email.strip().lower()
+                    if not reg_name.strip() or not clean_email or not reg_pass:
+                        st.warning("Please fill in all required fields.")
+                    elif len(reg_pass) < 6:
+                        st.warning("Password must be at least 6 characters.")
+                    elif reg_pass != reg_pass2:
+                        st.error("Passwords do not match.")
+                    elif users_col.find_one({"email": clean_email}):
+                        st.error("An account with this ID/email already exists. Please sign in.")
+                    else:
+                        salt, pwd_hash = hash_password(reg_pass)
+                        now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                        users_col.insert_one({
+                            "name": reg_name.strip(),
+                            "email": clean_email,
+                            "role": reg_role,
+                            "salt": salt,
+                            "password_hash": pwd_hash,
+                            "created_at": now_iso
+                        })
+                        st.session_state.user = {
+                            "name": reg_name.strip(),
+                            "email": clean_email,
+                            "role": reg_role
+                        }
+                        st.success("Account created in MongoDB Atlas! Loading portal...")
+                        st.rerun()
+
+        # --- TAB 3: ADMIN / TECHNICIAN LOGIN ---
+        with auth_tab3:
+            with st.form("admin_login_form"):
+                admin_name = st.text_input("Staff / Admin Name", value="Maintenance Admin")
+                admin_pin = st.text_input("Admin / Technician PIN", type="password", placeholder="Enter Admin PIN")
+                admin_btn = st.form_submit_button("Unlock Admin Portal")
+
+                if admin_btn:
+                    if admin_pin == ADMIN_PIN:
+                        st.session_state.user = {
+                            "name": admin_name.strip() or "Maintenance Admin",
+                            "email": "admin@iobm.edu.pk",
+                            "role": "Admin"
+                        }
+                        st.rerun()
+                    else:
+                        st.error("Invalid Admin PIN.")
+
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    st.stop()
+
+# =========================================================
+# AUTHENTICATED PORTAL (SHOWN ONLY AFTER LOGIN)
+# =========================================================
+current_user = st.session_state.user
+is_admin = current_user.get("role") in ["Admin", "Technician"]
+
 with st.sidebar:
     col_l, col_m, col_r = st.columns([1, 2, 1])
     with col_m:
@@ -173,34 +324,25 @@ with st.sidebar:
             <p style="font-size:0.8rem; opacity:0.9; margin-top:4px;">Institute of Business Management</p>
         </div>
     """, unsafe_allow_html=True)
-    st.markdown("---")
 
-    # Role-Based Navigation Options
-    if st.session_state.is_admin:
+    st.markdown(f"""
+        <div style="background: rgba(0,0,0,0.25); padding: 10px 12px; border-radius: 10px; font-size: 0.82rem; color: white; margin-bottom: 10px;">
+            <strong>Signed in as:</strong> {current_user['name']}<br>
+            <strong>Role:</strong> {current_user['role']}
+        </div>
+    """, unsafe_allow_html=True)
+
+    if st.button("🚪 Sign Out"):
+        st.session_state.user = None
+        st.rerun()
+
+    st.markdown("---")
+    if is_admin:
         nav_options = ["📊 Live Analytics Dashboard", "➕ Raise New Ticket", "📋 Manage & Update Tickets"]
     else:
         nav_options = ["📊 Live Analytics Dashboard", "➕ Raise New Ticket"]
 
     menu = st.radio("PORTAL NAVIGATION", nav_options)
-    st.markdown("---")
-
-    # Admin / Technician Login Box
-    st.markdown("### 🔐 Staff & Admin Access")
-    if not st.session_state.is_admin:
-        st.caption("Students & Faculty can view analytics and raise tickets. Admin login is required to update or close tickets.")
-        pwd_input = st.text_input("Admin / Technician PIN", type="password", placeholder="Enter PIN")
-        if st.button("🔓 Unlock Admin Panel"):
-            if pwd_input == ADMIN_PASSWORD:
-                st.session_state.is_admin = True
-                st.rerun()
-            else:
-                st.error("Invalid PIN")
-    else:
-        st.success("✅ Logged in as Admin / Technician")
-        if st.button("🔒 Logout Admin"):
-            st.session_state.is_admin = False
-            st.rerun()
-
     st.markdown("---")
     st.markdown("""
         <div style="background: rgba(0,0,0,0.22); padding: 12px; border-radius: 10px; font-size: 0.82rem; color: white;">
@@ -212,8 +354,7 @@ with st.sidebar:
         </div>
     """, unsafe_allow_html=True)
 
-# --- HERO BANNER ---
-access_badge = "🛡️ Admin Mode Active" if st.session_state.is_admin else "👤 Campus User Mode"
+role_label = "🛡️ Admin / Technician" if is_admin else f"🎓 {current_user['role']}"
 st.markdown(f"""
 <div class="iobm-banner">
     <div>
@@ -222,7 +363,7 @@ st.markdown(f"""
     </div>
     <div class="iobm-badge">
         🟢 MongoDB Atlas Live<br>
-        <span style="font-size:0.78rem; font-weight:400;">{access_badge} • Korangi Creek</span>
+        <span style="font-size:0.78rem; font-weight:400;">{role_label} • Korangi Creek</span>
     </div>
 </div>
 """, unsafe_allow_html=True)
@@ -298,13 +439,13 @@ elif menu == "➕ Raise New Ticket":
     with st.form("new_ticket_form", clear_on_submit=True):
         col1, col2 = st.columns(2)
         with col1:
-            reporter_name = st.text_input("Your Name", placeholder="e.g., Mehma Aasim")
-            reporter_role = st.selectbox("Role", ["Student", "Faculty", "Staff", "Administration"])
+            reporter_name = st.text_input("Your Name", value=current_user["name"])
+            reporter_role = st.selectbox("Role", ["Student", "Faculty", "Staff", "Administration"], index=0 if current_user["role"] == "Student" else 1)
             category = st.selectbox("Maintenance Category", ["Electrical", "Plumbing", "IT Equipment", "HVAC / AC", "Network", "Furniture", "Security / CCTV"])
         with col2:
             location = st.text_input("Campus Building / Room", placeholder="e.g., CBM Building, Lab 4")
             priority = st.selectbox("Urgency Priority", ["Low", "Medium", "High", "Critical"])
-            if st.session_state.is_admin:
+            if is_admin:
                 tech_name = st.selectbox("Assign Technician", ["Ali Khan", "Kamran Ahmed", "Bilal Khan", "Tariq Malik"])
             else:
                 tech_name = "Pending Admin Assignment"
@@ -314,17 +455,17 @@ elif menu == "➕ Raise New Ticket":
         submitted = st.form_submit_button("🚀 Submit Maintenance Ticket")
 
         if submitted:
-            if reporter_name and location and description:
+            if reporter_name.strip() and location.strip() and description.strip():
                 now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
                 new_id = f"TICK-2026-{random.randint(200, 999)}"
                 tickets_col.insert_one({
                     "ticket_id": new_id,
                     "category": category,
                     "priority": priority,
-                    "description": description,
-                    "location": location,
+                    "description": description.strip(),
+                    "location": location.strip(),
                     "status": "Open",
-                    "created_by": {"name": reporter_name, "role": reporter_role},
+                    "created_by": {"name": reporter_name.strip(), "email": current_user["email"], "role": reporter_role},
                     "assigned_technician": {"name": tech_name},
                     "status_history": [{"status": "Open", "updated_at": now_iso}],
                     "created_at": now_iso
@@ -338,8 +479,8 @@ elif menu == "➕ Raise New Ticket":
 # 3. MANAGE & UPDATE TICKETS (ADMIN / TECHNICIAN ONLY)
 # =========================================================
 elif menu == "📋 Manage & Update Tickets":
-    if not st.session_state.is_admin:
-        st.error("🔒 Restricted Area: Please unlock Admin / Technician access in the sidebar.")
+    if not is_admin:
+        st.error("🔒 Restricted Area: Only Admins and Technicians can manage or delete tickets.")
         st.stop()
 
     st.markdown('<div class="section-header">🛠️ Technician & Admin Ticket Management</div>', unsafe_allow_html=True)
