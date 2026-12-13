@@ -3,3 +3,4 @@ streamlit
 pymongo
 pandas
 plotly
+certifi
